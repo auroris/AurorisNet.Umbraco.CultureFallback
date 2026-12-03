@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <PackageId>AurorisNet.Umbraco.CultureFallback</PackageId>
-    <Title>Culture Fallback</Title>
+    <Title>URL Culture Fallback</Title>
     <!-- Local builds use count 1; the release workflow supplies the published count. -->
     <Version>$(UmbracoMaximumVersion).1</Version>
     <Authors>Auroris</Authors>

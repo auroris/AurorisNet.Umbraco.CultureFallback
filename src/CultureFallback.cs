@@ -35,6 +35,15 @@ public sealed class LanguageFallbacks(ILanguageService languages, IVariationCont
     /// <summary>Whether <paramref name="culture"/>, or the request's culture, falls back to another language.</summary>
     public bool Applies(string? culture = null) => Chain(culture).Count > 0;
 
+    /// <summary>The page name in the requested culture, or the first available name in its fallback chain.</summary>
+    public string GetName(IPublishedContent content, string? culture = null)
+    {
+        var name = content.Name(variations, culture);
+        if (name.Length > 0) return name;
+        return Chain(culture).Skip(1).Select(language => content.Name(variations, language))
+            .FirstOrDefault(candidate => candidate.Length > 0) ?? name;
+    }
+
     /// <summary>Forgets the languages read so far; the next call reads them again.</summary>
     internal void Reset() => chains = null;
 
@@ -75,7 +84,8 @@ public sealed class LanguageFallbacksRefresh(LanguageFallbacks fallbacks) : INot
 /// </summary>
 public sealed class CultureFallback(LanguageFallbacks languages, IDocumentNavigationQueryService navigation,
     IDocumentPublishStatusQueryService status, IDocumentUrlService segments, IDomainCache domains,
-    IPublishedContentCache cache, IHttpContextAccessor http, IOptions<HostingSettings> hosting)
+    IIdKeyMap ids, IHttpContextAccessor http, ISiteDomainMapper domainMapper, UriUtility uriUtility,
+    IOptionsMonitor<RequestHandlerSettings> requestSettings)
 {
     private static readonly object SiblingSegments = new();
 
@@ -153,49 +163,37 @@ public sealed class CultureFallback(LanguageFallbacks languages, IDocumentNaviga
     public Uri? Route(Guid key, string culture, Uri current) => Resolve(key, culture, current, out _);
 
     /// <summary>
-    /// Whether a page may be listed in <paramref name="culture"/>: it is published in one of the culture's languages and,
-    /// beneath a domain assigned to the culture, has a route there.
+    /// Whether the page is available through a domain assigned to <paramref name="culture"/>.
     /// </summary>
-    public bool IsAvailable(Guid key, string culture)
-    {
-        var chain = Chain(culture);
-        if (chain.Count == 0 || ServedFrom(key, chain) is null) return false;
-        return Resolve(key, culture, Current, out var covered) is not null || !covered;
-    }
+    public bool IsAvailable(Guid key, string culture) => CanServe(key, culture);
 
-    private Uri? Resolve(Guid key, string culture, Uri current, out bool covered)
+    internal Uri? Resolve(Guid key, string culture, Uri current, out bool covered)
     {
         covered = false;
         var chain = Chain(culture);
-        if (chain.Count == 0) return null;
-        var ancestry = new List<Guid>();
-        var visited = new HashSet<Guid>();
-        while (visited.Add(key))
+        if (chain.Count == 0 || !navigation.TryGetAncestorsOrSelfKeys(key, out var ancestry)) return null;
+        var path = new List<Guid>();
+        foreach (var ancestor in ancestry)
         {
-            ancestry.Add(key);
-            if (!navigation.TryGetParentKey(key, out var parent) || parent is null) break;
-            key = parent.Value;
-        }
-        var assigned = domains.GetAll(false).Where(d => string.Equals(d.Culture, chain[0], StringComparison.OrdinalIgnoreCase))
-            .Select(d => (Domain: d, Root: cache.GetById(false, d.ContentId)))
-            .Where(d => d.Root is not null && ancestry.Contains(d.Root.Key))
-            .OrderBy(d => ancestry.IndexOf(d.Root!.Key));
-        foreach (var assignment in assigned)
-        {
+            var id = ids.GetIdForKey(ancestor, UmbracoObjectTypes.Document);
+            if (!id.Success) return null;
+            var assigned = domains.GetAssigned(id.Result)
+                .Where(domain => string.Equals(domain.Culture, chain[0], StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (assigned.Length == 0)
+            {
+                path.Add(ancestor);
+                continue;
+            }
             covered = true;
-            var rootIndex = ancestry.IndexOf(assignment.Root!.Key);
-            if (ancestry.Take(rootIndex + 1).Any(k => ServedFrom(k, chain) is null)) return null;
-            var pieces = ancestry.Take(rootIndex).Reverse().Select(k => Segment(k, chain[0])).ToArray();
+            var domain = DomainUtilities.SelectDomain(assigned, current, chain[0], domains.DefaultCulture, domainMapper.MapDomain);
+            if (domain is null || ServedFrom(ancestor, chain) is null) return null;
+            path.Reverse();
+            var pieces = path.Select(node => Segment(node, chain[0])).ToArray();
             if (pieces.Any(string.IsNullOrWhiteSpace)) return null;
-            // Umbraco reads a domain, "/fr" as much as "example.com/fr", below the application's virtual path, and adds
-            // that path to the URLs it gives out; a URL from here needs it too.
-            var name = assignment.Domain.Name;
-            var domainUri = name.StartsWith('/') ? new Uri(current, name)
-                : new Uri(name.Contains("://") ? name : current.Scheme + "://" + name);
-            var virtualPath = hosting.Value.ApplicationVirtualPath?.Trim().TrimEnd('/') ?? "";
-            if (virtualPath.Length > 0 && !virtualPath.StartsWith('/')) virtualPath = "/" + virtualPath;
-            return new Uri(domainUri.GetLeftPart(UriPartial.Authority) + virtualPath + domainUri.AbsolutePath.TrimEnd('/') + "/"
-                + string.Join("/", pieces.Select(p => Uri.EscapeDataString(Uri.UnescapeDataString(p!)))) + (pieces.Length == 0 ? "" : "/"));
+            var route = string.Join("/", pieces.Select(piece => Uri.EscapeDataString(Uri.UnescapeDataString(piece!))));
+            var url = domain.Uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
+            if (route.Length > 0) url += "/" + route;
+            return uriUtility.UriFromUmbraco(new Uri(url), requestSettings.CurrentValue);
         }
         return null;
     }
@@ -212,7 +210,9 @@ public sealed class CultureFallbackUrlProvider(CultureFallback fallback) : IUrlP
     {
         var chain = fallback.Chain(culture);
         if (chain.Count == 0 || fallback.Route(content.Key, chain[0], current) is not { } uri) return null;
-        var url = mode == UrlMode.Absolute || uri.Authority != current.Authority ? uri.AbsoluteUri : uri.PathAndQuery;
+        var absolute = mode == UrlMode.Absolute || (mode != UrlMode.Relative
+            && uri.GetLeftPart(UriPartial.Authority) != current.GetLeftPart(UriPartial.Authority));
+        var url = absolute ? uri.AbsoluteUri : uri.PathAndQuery;
         return UrlInfo.AsUrl(url, Alias, chain[0]);
     }
 
@@ -266,8 +266,23 @@ public sealed class CultureFallbackStatusFilter(IPublishedContentStatusFiltering
     {
         var chain = fallback.Chain(culture);
         if (chain.Count == 0 || preview.IsInPreview()) return native.FilterAvailable(candidateKeys, culture);
-        return candidateKeys.Where(key => fallback.IsAvailable(key, chain[0]))
-            .Select(key => cache.GetById(false, key)).OfType<IPublishedContent>();
+        return FilterWithFallback(candidateKeys, chain[0]);
+    }
+
+    private IEnumerable<IPublishedContent> FilterWithFallback(IEnumerable<Guid> candidateKeys, string culture)
+    {
+        var current = fallback.Current;
+        foreach (var key in candidateKeys)
+        {
+            if (fallback.Resolve(key, culture, current, out var covered) is not null)
+            {
+                if (cache.GetById(false, key) is { } content) yield return content;
+            }
+            else if (!covered)
+            {
+                foreach (var content in native.FilterAvailable([key], culture)) yield return content;
+            }
+        }
     }
 
     // Umbraco's navigation extensions still call this member, which has no default implementation.

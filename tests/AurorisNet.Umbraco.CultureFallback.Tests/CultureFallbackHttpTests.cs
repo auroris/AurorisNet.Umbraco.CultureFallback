@@ -1,11 +1,14 @@
 using System.Net;
 using File = System.IO.File;
-using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using Umbraco.Cms.Core;
 using Umbraco.Cms.Core.Models;
 using Umbraco.Cms.Core.Models.ContentEditing;
+using Umbraco.Cms.Core.Models.PublishedContent;
+using Umbraco.Cms.Core.Routing;
 using Umbraco.Cms.Core.Services;
+using Umbraco.Cms.Core.Services.Navigation;
+using Umbraco.Cms.Core.Web;
 
 namespace AurorisNet.Umbraco.CultureFallback.Tests;
 
@@ -19,13 +22,15 @@ public sealed class CultureFallbackHttpTests
 {
     private const string English = "en.fallback.test";
     private const string French = "fr.fallback.test";
+    private const string FrenchAlias = "fr2.fallback.test";
 
     [Theory]
-    [InlineData("")]
-    [InlineData("/portal")]
-    public async Task A_French_URL_serves_the_French_page_or_the_English_one_where_the_translation_is_missing(string prefix)
+    [InlineData("", true)]
+    [InlineData("/portal", true)]
+    [InlineData("/portal", false)]
+    public async Task A_French_URL_serves_the_French_page_or_the_English_one_where_the_translation_is_missing(string prefix, bool addTrailingSlash)
     {
-        await using var host = await TestSite.StartAsync(prefix, TestContext.Current.CancellationToken);
+        await using var host = await TestSite.StartAsync(prefix, addTrailingSlash, TestContext.Current.CancellationToken);
         using var scope = host.CreateScope();
         var services = scope.ServiceProvider;
         var types = services.GetRequiredService<IContentTypeService>();
@@ -69,13 +74,22 @@ public sealed class CultureFallbackHttpTests
         var domains = await services.GetRequiredService<IDomainService>().UpdateDomainsAsync(site.Key, new DomainsUpdateModel
         {
             DefaultIsoCode = "en",
-            Domains = [new DomainModel { DomainName = English, IsoCode = "en" }, new DomainModel { DomainName = French, IsoCode = "fr" }],
+            Domains = [new DomainModel { DomainName = English, IsoCode = "en" }, new DomainModel { DomainName = French, IsoCode = "fr" },
+                new DomainModel { DomainName = FrenchAlias, IsoCode = "fr" }, new DomainModel { DomainName = French + "/fr", IsoCode = "fr" }],
         });
         Assert.True(domains.Success);
         var orders = Create("fallbackPage", site.Id, "Orders", "Commandes", "Orders in English", "Commandes traduites");
-        Create("fallbackPage", site.Id, "Guide", null, "English guide");
+        var guide = Create("fallbackPage", site.Id, "Guide", null, "English guide");
+        Create("fallbackPage", guide.Id, "Chapter", null, "English chapter");
         Create("fallbackPage", site.Id, "Commandes", null, "English page named commandes");
         Create("fallbackPage", site.Id, "Draft", "Brouillon", "Draft page", publish: false);
+        var otherSite = Create("fallbackPage", Constants.System.Root, "Other site", null, "Other home");
+        var otherDomains = await services.GetRequiredService<IDomainService>().UpdateDomainsAsync(otherSite.Key, new DomainsUpdateModel
+        {
+            DefaultIsoCode = "en", Domains = [new DomainModel { DomainName = "other.fallback.test", IsoCode = "en" }],
+        });
+        Assert.True(otherDomains.Success);
+        var otherGuide = Create("fallbackPage", otherSite.Id, "Other guide", null, "Other guide");
 #pragma warning restore CS0618
 
         Assert.True(orders.TemplateId > 0, $"Template ID {orders.TemplateId}");
@@ -93,16 +107,38 @@ public sealed class CultureFallbackHttpTests
         Assert.Contains("Commandes traduites", translated);
         Assert.DoesNotContain("Orders in English", translated);
         Assert.Contains("English guide", await Page(french, prefix + "/guide/"));
+        Assert.Contains("English chapter", await Page(french, prefix + "/guide/chapter/"));
         Assert.Contains("English page named commandes", await Page(french, prefix + "/commandes-en/"));
         Assert.Equal(HttpStatusCode.NotFound, (await french.GetAsync(prefix + "/brouillon/", TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await french.GetAsync(prefix + "/orders/", TestContext.Current.CancellationToken)).StatusCode);
 
-        // The French home lists the English-only pages under their French-site URLs, beneath the site's virtual path.
-        var home = await Page(french, prefix + "/");
-        Assert.Contains("Accueil de repli", home);
-        foreach (var path in new[] { "/commandes/", "/guide/", "/commandes-en/" })
-            Assert.Matches("href=\"(?:http://" + Regex.Escape(French) + ")?" + Regex.Escape(prefix + path) + "\"", home);
-        Assert.DoesNotContain("/brouillon/", home);
+        var slash = addTrailingSlash ? "/" : "";
+        var pathHome = await Page(french, prefix + "/fr/");
+        Assert.Contains($"<a href=\"{prefix}/fr/guide{slash}\">Guide</a>", pathHome);
+        Assert.Contains("English guide", await Page(french, $"{prefix}/fr/guide{slash}"));
+        foreach (var hostname in new[] { French, FrenchAlias })
+        {
+            using var client = Client(host.Address, hostname);
+            var home = await Page(client, prefix + "/");
+            Assert.Contains("Accueil de repli", home);
+            Assert.Contains($"<a href=\"{prefix}/commandes{slash}\">Commandes</a>", home);
+            Assert.Contains($"<a href=\"{prefix}/guide{slash}\">Guide</a>", home);
+            Assert.Contains($"<a href=\"{prefix}/commandes-en{slash}\">Commandes</a>", home);
+            Assert.DoesNotContain("/brouillon", home);
+        }
+
+        using var context = services.GetRequiredService<IUmbracoContextFactory>().EnsureUmbracoContext();
+        var publishedUrls = services.GetRequiredService<IPublishedUrlProvider>();
+        var englishAddress = new Uri("http://" + English);
+        var aliasAddress = new Uri("http://" + FrenchAlias);
+        Assert.Equal($"{prefix}/commandes{slash}", publishedUrls.GetUrl(orders.Key, UrlMode.Relative, "fr", englishAddress));
+        Assert.Equal($"{prefix}/guide{slash}", publishedUrls.GetUrl(guide.Key, UrlMode.Relative, "fr", englishAddress));
+        Assert.Equal($"http://{FrenchAlias}{prefix}/guide{slash}", publishedUrls.GetUrl(guide.Key, UrlMode.Absolute, "fr", aliasAddress));
+
+        var filter = services.GetRequiredService<IPublishedContentStatusFilteringService>();
+        Assert.False(fallback.IsAvailable(otherGuide.Key, "fr"));
+        Assert.Equal([guide.Key, orders.Key], filter.FilterAvailable([guide.Key, otherGuide.Key, orders.Key], "fr").Select(page => page.Key));
+        Assert.Contains(otherGuide.Key, filter.FilterAvailable([otherGuide.Key], "en").Select(page => page.Key));
     }
 
     private static HttpClient Client(Uri address, string host)

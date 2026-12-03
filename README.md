@@ -1,6 +1,6 @@
-# Culture Fallback
+# URL Culture Fallback
 
-Culture Fallback serves missing translations through the fallback languages configured in Umbraco. It applies the same language chain to URLs, navigation and property values. A page must be published in a language in that chain.
+URL Culture Fallback serves missing translations through the fallback languages configured in Umbraco. It applies the same language chain to URLs, navigation and property values. A page must be published in a language in that chain.
 
 ## Install
 

@@ -14,7 +14,7 @@ internal sealed class TestSite(WebApplication application, string root) : IAsync
         .Features.Get<IServerAddressesFeature>()!.Addresses.Single());
     public IServiceScope CreateScope() => application.Services.CreateScope();
 
-    public static async Task<TestSite> StartAsync(string prefix, CancellationToken cancellationToken)
+    public static async Task<TestSite> StartAsync(string prefix, bool addTrailingSlash, CancellationToken cancellationToken)
     {
         var root = Directory.CreateTempSubdirectory("culture-fallback-test-").FullName;
         Directory.CreateDirectory(Path.Combine(root, "wwwroot"));
@@ -40,6 +40,7 @@ internal sealed class TestSite(WebApplication application, string root) : IAsync
             ["Umbraco:CMS:ModelsBuilder:ModelsMode"] = "Nothing",
             ["Umbraco:CMS:WebRouting:ApplicationUrlDetection"] = "FirstRequest",
             ["Umbraco:CMS:Hosting:ApplicationVirtualPath"] = prefix,
+            ["Umbraco:CMS:RequestHandler:AddTrailingSlash"] = addTrailingSlash.ToString(),
             ["Umbraco:CMS:TypeFinder:AdditionalAssemblyExclusionEntries:0"] = "xunit.",
             ["Umbraco:CMS:Unattended:InstallUnattended"] = "true",
             ["Umbraco:CMS:Unattended:UnattendedUserName"] = "Test administrator",

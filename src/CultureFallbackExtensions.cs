@@ -28,7 +28,7 @@ public static class CultureFallbackExtensions
             new CultureFallbackStatusFilter(native, services.GetRequiredService<CultureFallback>(),
                 services.GetRequiredService<global::Umbraco.Cms.Core.Services.IPreviewService>(),
                 services.GetRequiredService<global::Umbraco.Cms.Core.PublishedCache.IPublishedContentCache>()));
-        builder.UrlProviders().InsertBefore<global::Umbraco.Cms.Core.Routing.DefaultUrlProvider, CultureFallbackUrlProvider>();
+        builder.UrlProviders().InsertAfter<global::Umbraco.Cms.Core.Routing.DefaultUrlProvider, CultureFallbackUrlProvider>();
         builder.ContentFinders().InsertAfter<global::Umbraco.Cms.Core.Routing.ContentFinderByUrl, CultureFallbackContentFinder>();
         return builder;
     }
