@@ -1,0 +1,9 @@
+@inherits global::Umbraco.Cms.Web.Common.Views.UmbracoViewPage
+@using global::Umbraco.Extensions
+@inject global::Umbraco.Cms.Core.Services.Navigation.IDocumentNavigationQueryService Navigation
+@inject global::Umbraco.Cms.Core.Services.Navigation.IPublishedContentStatusFilteringService Published
+<h1>@Model.Value("title")</h1>
+@foreach (var child in Model.Children(Navigation, Published))
+{
+    <a href="@child.Url()">@child.Name</a>
+}

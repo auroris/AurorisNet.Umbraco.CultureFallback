@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Compile the package against the oldest supported API. A site restores its own Umbraco release. -->
+    <PackageVersion Include="Umbraco.Cms.Infrastructure" Version="[$(UmbracoMinimumVersion), $(UmbracoMaximumVersion)]" />
+    <PackageVersion Include="Umbraco.Cms" Version="[$(UmbracoVersion)]" />
+    <PackageVersion Include="xunit.v3" Version="4.0.3" />
+  </ItemGroup>
+</Project>

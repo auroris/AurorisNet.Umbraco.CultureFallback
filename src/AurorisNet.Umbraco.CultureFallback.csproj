@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>AurorisNet.Umbraco.CultureFallback</PackageId>
+    <Title>Culture Fallback</Title>
+    <!-- Local builds use count 1; the release workflow supplies the published count. -->
+    <Version>$(UmbracoMaximumVersion).1</Version>
+    <Authors>Auroris</Authors>
+    <Description>Uses Umbraco language fallback settings for published routes, navigation and property values.</Description>
+    <PackageTags>umbraco;umbraco-marketplace;localization;languages;content</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageProjectUrl>https://github.com/auroris/AurorisNet.Umbraco.CultureFallback</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/auroris/AurorisNet.Umbraco.CultureFallback</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReleaseNotes>https://github.com/auroris/AurorisNet.Umbraco.CultureFallback/releases/tag/v$(Version)</PackageReleaseNotes>
+    <DebugType>embedded</DebugType>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <NuGetAuditMode>direct</NuGetAuditMode>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Umbraco.Cms.Infrastructure" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Using Include="Umbraco.Extensions" />
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+    <Using Include="Microsoft.AspNetCore.Http" />
+    <InternalsVisibleTo Include="AurorisNet.Umbraco.CultureFallback.Tests" />
+    <!-- nuget.org removes HTML comments before rendering, so the umbraco-releases markers in the README stay hidden there. -->
+    <None Include="../README.md" Pack="true" PackagePath="/" />
+    <None Include="../LICENSE" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+</Project>

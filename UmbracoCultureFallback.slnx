@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/AurorisNet.Umbraco.CultureFallback.csproj" />
+  <Project Path="tests/AurorisNet.Umbraco.CultureFallback.Tests/AurorisNet.Umbraco.CultureFallback.Tests.csproj" />
+</Solution>

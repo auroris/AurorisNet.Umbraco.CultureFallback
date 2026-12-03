@@ -1,0 +1,34 @@
+name: New Umbraco releases
+
+# Manually validate a candidate Umbraco patch before changing the supported release.
+on:
+  workflow_dispatch:
+    inputs:
+      releases:
+        description: Umbraco releases to test, separated by commas
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: umbraco-releases
+  cancel-in-progress: false
+
+jobs:
+  umbraco:
+    uses: auroris/AurorisNet.Build/.github/workflows/umbraco-releases.yml@main
+    permissions:
+      actions: write
+      contents: write
+      issues: write
+    with:
+      runs-on: windows-latest
+      timeout-minutes: 180
+      # Exercise both root and virtual-path sites against each candidate version.
+      test-script: |
+        pwsh tests/Test-UmbracoReleases.ps1 -Releases $env:RELEASES -SummaryPath artifacts/quick.json
+      summaries: artifacts/quick.json
+      releases: ${{ inputs.releases || '' }}
+      dry-run: true

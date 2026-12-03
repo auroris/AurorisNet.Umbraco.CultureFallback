@@ -1,0 +1,10 @@
+{
+  "$schema": "https://marketplace.umbraco.com/umbraco-marketplace-schema.json",
+  "Title": "Culture Fallback",
+  "Description": "Serves untranslated published pages and property values through the fallback chain configured on Umbraco languages.",
+  "Category": "Developer Tools",
+  "LicenseTypes": ["Free"],
+  "PackageType": "Package",
+  "DocumentationUrl": "https://github.com/auroris/AurorisNet.Umbraco.CultureFallback#readme",
+  "IssueTrackerUrl": "https://github.com/auroris/AurorisNet.Umbraco.CultureFallback/issues"
+}
