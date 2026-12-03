@@ -25,10 +25,11 @@ public sealed class CultureFallbackHttpTests
     private const string FrenchAlias = "fr2.fallback.test";
 
     [Theory]
-    [InlineData("", true)]
-    [InlineData("/portal", true)]
-    [InlineData("/portal", false)]
-    public async Task A_French_URL_serves_the_French_page_or_the_English_one_where_the_translation_is_missing(string prefix, bool addTrailingSlash)
+    [InlineData("", true, "fallbackPage")]
+    [InlineData("/portal", true, "plainPage")]
+    [InlineData("/portal", false, "fallbackPage")]
+    public async Task A_French_URL_serves_the_French_page_or_the_English_one_where_the_translation_is_missing(
+        string prefix, bool addTrailingSlash, string pageAlias)
     {
         await using var host = await TestSite.StartAsync(prefix, addTrailingSlash, TestContext.Current.CancellationToken);
         using var scope = host.CreateScope();
@@ -39,6 +40,7 @@ public sealed class CultureFallbackHttpTests
         var languages = services.GetRequiredService<ILanguageService>();
         var frenchLanguage = new Language("fr", "French") { FallbackIsoCode = "en" };
         Assert.True((await languages.CreateAsync(frenchLanguage, Constants.Security.SuperUserKey)).Success);
+        Assert.True((await languages.CreateAsync(new Language("fr-CA", "Canadian French") { FallbackIsoCode = "fr" }, Constants.Security.SuperUserKey)).Success);
         var strings = services.GetRequiredService<global::Umbraco.Cms.Core.Strings.IShortStringHelper>();
         var template = new Template(strings, "Fallback test", "FallbackTest")
         {
@@ -48,7 +50,7 @@ public sealed class CultureFallbackHttpTests
         var text = await services.GetRequiredService<IDataTypeService>().GetAsync(Constants.DataTypes.Guids.TextstringGuid);
         var pageType = new ContentType(strings, Constants.System.Root)
         {
-            Alias = "fallbackPage", Name = "Fallback page", AllowedAsRoot = true, Variations = ContentVariation.Culture,
+            Alias = pageAlias, Name = "Fallback page", AllowedAsRoot = true, Variations = ContentVariation.Culture,
             AllowedTemplates = [template],
         };
         pageType.SetDefaultTemplate(template);
@@ -56,10 +58,10 @@ public sealed class CultureFallbackHttpTests
         Assert.True((await types.CreateAsync(pageType, Constants.Security.SuperUserKey)).Success);
 
 #pragma warning disable CS0618
-        IContent Create(string alias, int parent, string? english, string? french, string title, string? frenchTitle = null, bool publish = true)
+        IContent Create(int parent, string? english, string? french, string title, string? frenchTitle = null, bool publish = true)
         {
-            var page = contents.Create(english ?? french!, parent, alias);
-            page.TemplateId = types.Get(alias)!.DefaultTemplate?.Id;
+            var page = contents.Create(english ?? french!, parent, pageAlias);
+            page.TemplateId = pageType.DefaultTemplate?.Id;
             if (english is not null) { page.SetCultureName(english, "en"); page.SetValue("title", title, "en"); }
             if (french is not null) { page.SetCultureName(french, "fr"); page.SetValue("title", frenchTitle ?? title, "fr"); }
             Assert.True(contents.Save(page).Success);
@@ -70,7 +72,7 @@ public sealed class CultureFallbackHttpTests
             }
             return page;
         }
-        var site = Create("fallbackPage", Constants.System.Root, "Fallback website", "Site de repli", "Fallback home", "Accueil de repli");
+        var site = Create(Constants.System.Root, "Fallback website", "Site de repli", "Fallback home", "Accueil de repli");
         var domains = await services.GetRequiredService<IDomainService>().UpdateDomainsAsync(site.Key, new DomainsUpdateModel
         {
             DefaultIsoCode = "en",
@@ -78,18 +80,18 @@ public sealed class CultureFallbackHttpTests
                 new DomainModel { DomainName = FrenchAlias, IsoCode = "fr" }, new DomainModel { DomainName = French + "/fr", IsoCode = "fr" }],
         });
         Assert.True(domains.Success);
-        var orders = Create("fallbackPage", site.Id, "Orders", "Commandes", "Orders in English", "Commandes traduites");
-        var guide = Create("fallbackPage", site.Id, "Guide", null, "English guide");
-        Create("fallbackPage", guide.Id, "Chapter", null, "English chapter");
-        Create("fallbackPage", site.Id, "Commandes", null, "English page named commandes");
-        Create("fallbackPage", site.Id, "Draft", "Brouillon", "Draft page", publish: false);
-        var otherSite = Create("fallbackPage", Constants.System.Root, "Other site", null, "Other home");
+        var orders = Create(site.Id, "Orders", "Commandes", "Orders in English", "Commandes traduites");
+        var guide = Create(site.Id, "Guide", null, "English guide");
+        Create(guide.Id, "Chapter", null, "English chapter");
+        Create(site.Id, "Commandes", null, "English page named commandes");
+        Create(site.Id, "Draft", "Brouillon", "Draft page", publish: false);
+        var otherSite = Create(Constants.System.Root, "Other site", null, "Other home");
         var otherDomains = await services.GetRequiredService<IDomainService>().UpdateDomainsAsync(otherSite.Key, new DomainsUpdateModel
         {
             DefaultIsoCode = "en", Domains = [new DomainModel { DomainName = "other.fallback.test", IsoCode = "en" }],
         });
         Assert.True(otherDomains.Success);
-        var otherGuide = Create("fallbackPage", otherSite.Id, "Other guide", null, "Other guide");
+        var otherGuide = Create(otherSite.Id, "Other guide", null, "Other guide");
 #pragma warning restore CS0618
 
         Assert.True(orders.TemplateId > 0, $"Template ID {orders.TemplateId}");
@@ -139,6 +141,28 @@ public sealed class CultureFallbackHttpTests
         Assert.False(fallback.IsAvailable(otherGuide.Key, "fr"));
         Assert.Equal([guide.Key, orders.Key], filter.FilterAvailable([guide.Key, otherGuide.Key, orders.Key], "fr").Select(page => page.Key));
         Assert.Contains(otherGuide.Key, filter.FilterAvailable([otherGuide.Key], "en").Select(page => page.Key));
+
+        var pages = filter.FilterAvailable([orders.Key, guide.Key], "fr").ToArray();
+        Assert.Equal([orders.Key, guide.Key], pages.Select(page => page.Key));
+        if (pageAlias == "fallbackPage") Assert.All(pages, page => Assert.IsType<FallbackTestPage>(page));
+        var variations = services.GetRequiredService<IVariationContextAccessor>();
+        var original = variations.VariationContext;
+        try
+        {
+            // Read the same models in several cultures, including two hops to the English-only guide.
+            variations.VariationContext = new VariationContext("fr-CA");
+            Assert.Equal("Commandes", pages[0].Name);
+            Assert.Equal("Guide", pages[1].Name);
+            Assert.False(pages[1].Cultures.ContainsKey("fr-CA"));
+            variations.VariationContext = new VariationContext("en");
+            Assert.Equal("Orders", pages[0].Name);
+            variations.VariationContext = new VariationContext("de");
+            Assert.Equal(string.Empty, pages[1].Name);
+        }
+        finally
+        {
+            variations.VariationContext = original;
+        }
     }
 
     private static HttpClient Client(Uri address, string host)
@@ -156,3 +180,6 @@ public sealed class CultureFallbackHttpTests
         return html;
     }
 }
+
+[PublishedModel("fallbackPage")]
+public sealed class FallbackTestPage(IPublishedContent content, IPublishedValueFallback fallback) : PublishedContentModel(content, fallback);

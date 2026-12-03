@@ -14,6 +14,8 @@ In **Settings → Languages**, choose a fallback language for the language that 
 
 Property reads use Umbraco's language fallback by default. An explicit fallback policy on a property read takes precedence.
 
+Existing Razor menus can use `@child.Name`. On the French site, a translated page shows its French name and an English-only **Guide** shows **Guide**. The same lookup applies to strongly typed page models.
+
 ## Supported Umbraco releases
 
 - Umbraco 18: <!-- umbraco-releases 18 -->18.3.2<!-- /umbraco-releases --> (.NET 10)

@@ -21,6 +21,7 @@ public static class CultureFallbackExtensions
         // The value fallback depends on the language settings alone: Umbraco's content cache needs it to build content.
         builder.Services.AddSingleton<LanguageFallbacks>();
         builder.Services.AddSingleton<CultureFallback>();
+        builder.WithCollectionBuilder<FallbackNameRegistration>();
         builder.AddNotificationHandler<LanguageCacheRefresherNotification, LanguageFallbacksRefresh>();
         Decorate<global::Umbraco.Cms.Core.Models.PublishedContent.IPublishedValueFallback>(builder.Services, (native, services) =>
             new CultureValueFallback(native, services.GetRequiredService<LanguageFallbacks>()));
