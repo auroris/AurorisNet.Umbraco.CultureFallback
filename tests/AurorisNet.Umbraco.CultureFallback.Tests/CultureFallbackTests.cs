@@ -3,6 +3,32 @@ namespace AurorisNet.Umbraco.CultureFallback.Tests;
 public sealed class CultureFallbackTests
 {
     [Fact]
+    public void The_container_releases_the_sites_scoped_provider_after_decoration()
+    {
+        var services = new ServiceCollection();
+        services.AddScoped<ITestProvider>(_ => new SiteProvider());
+        CultureFallbackExtensions.Decorate<ITestProvider>(services, (site, _) => new Decorator(site));
+        using var root = services.BuildServiceProvider(validateScopes: true);
+        SiteProvider native;
+        using (var scope = root.CreateScope())
+        {
+            var service = Assert.IsType<Decorator>(scope.ServiceProvider.GetRequiredService<ITestProvider>());
+            native = Assert.IsType<SiteProvider>(service.Native);
+            Assert.Same(service, scope.ServiceProvider.GetRequiredService<ITestProvider>());
+            Assert.False(native.Disposed);
+        }
+        Assert.True(native.Disposed);
+    }
+
+    private interface ITestProvider { }
+    private sealed record Decorator(ITestProvider Native) : ITestProvider;
+    private sealed class SiteProvider : ITestProvider, IDisposable
+    {
+        public bool Disposed { get; private set; }
+        public void Dispose() => Disposed = true;
+    }
+
+    [Fact]
     public void A_culture_other_than_the_default_with_a_fallback_language_takes_the_fallback()
     {
         var chains = LanguageFallbacks.Chains([("en", true, null), ("fr", false, "en"), ("es", false, "en"), ("de", false, null)]);

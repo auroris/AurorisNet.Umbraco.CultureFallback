@@ -1,7 +1,6 @@
 name: CI
 
-# Tests each pull request on the newest supported Umbraco release, and merges a Dependabot update that passes. Other
-# Umbraco releases are tested on a developer's machine, as the README's Developing section describes.
+# Tests each pull request using the package and merges a Dependabot update that passes.
 on:
   pull_request:
   workflow_dispatch:
@@ -39,11 +38,11 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Test
-        run: dotnet test --project tests/AurorisNet.Umbraco.CultureFallback.Tests -c Release
-
       - name: Pack
         run: dotnet pack src/AurorisNet.Umbraco.CultureFallback.csproj -c Release -o artifacts/packages
+
+      - name: Install and test the package in a plain Umbraco site
+        run: ./tests/Test-Package.ps1 (Get-Item artifacts/packages/AurorisNet.Umbraco.CultureFallback.*.nupkg).FullName
 
   # A workflow that runs for Dependabot gets a read-only token unless the job asks for more.
   dependabot:

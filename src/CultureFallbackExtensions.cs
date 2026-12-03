@@ -34,15 +34,17 @@ public static class CultureFallbackExtensions
     }
 
     /// <summary>Wraps the last registration of <typeparamref name="T"/>, keeping its lifetime.</summary>
-    private static void Decorate<T>(IServiceCollection services, Func<T, IServiceProvider, T> decorate) where T : class
+    internal static void Decorate<T>(IServiceCollection services, Func<T, IServiceProvider, T> decorate) where T : class
     {
         var registration = services.Last(service => service.ServiceType == typeof(T) && !service.IsKeyedService);
-        services.Remove(registration);
-        services.Add(ServiceDescriptor.Describe(typeof(T), provider =>
-        {
-            var native = registration.ImplementationInstance ?? registration.ImplementationFactory?.Invoke(provider)
-                ?? ActivatorUtilities.CreateInstance(provider, registration.ImplementationType!);
-            return decorate((T)native, provider);
-        }, registration.Lifetime));
+        // Keep the site's original service container-owned so scoped/disposable providers are released normally.
+        var native = registration.ImplementationInstance is { } instance
+            ? ServiceDescriptor.KeyedSingleton(typeof(T), registration, instance)
+            : registration.ImplementationFactory is { } factory
+                ? ServiceDescriptor.DescribeKeyed(typeof(T), registration, (provider, _) => factory(provider), registration.Lifetime)
+                : ServiceDescriptor.DescribeKeyed(typeof(T), registration, registration.ImplementationType!, registration.Lifetime);
+        services[services.IndexOf(registration)] = ServiceDescriptor.Describe(typeof(T), provider =>
+            decorate(provider.GetRequiredKeyedService<T>(registration), provider), registration.Lifetime);
+        services.Add(native);
     }
 }

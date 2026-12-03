@@ -9,7 +9,8 @@
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Umbraco.Cms" />
-    <ProjectReference Include="../../src/AurorisNet.Umbraco.CultureFallback.csproj" />
+    <ProjectReference Include="../../src/AurorisNet.Umbraco.CultureFallback.csproj" Condition="'$(CultureFallbackPackageVersion)' == ''" />
+    <PackageReference Include="AurorisNet.Umbraco.CultureFallback" VersionOverride="[$(CultureFallbackPackageVersion)]" Condition="'$(CultureFallbackPackageVersion)' != ''" />
     <Content Update="Views/FallbackTest.cshtml" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="Xunit" />
   </ItemGroup>

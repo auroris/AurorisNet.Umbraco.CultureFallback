@@ -2,10 +2,7 @@ name: Release
 
 run-name: Release${{ inputs.dry-run && ' (dry run)' || '' }}
 
-# Publishes the package to nuget.org and GitHub. Starts by hand, or from the Weekly release workflow when a new
-# Umbraco release has passed the tests. The shared steps come from auroris/AurorisNet.Build, whose docs/releasing.md
-# describes them. nuget.org trusts this file by its name, so keep it release.yml, and keep the repository's tag rule
-# that stops v* tags from being moved or deleted: the version step counts past every existing tag.
+# A maintainer starts this workflow manually. NuGet trusted publishing identifies this repository and release.yml.
 on:
   workflow_dispatch:
     inputs:
@@ -48,7 +45,6 @@ jobs:
       id-token: write
     env:
       PACKAGE_PROJECT: src/AurorisNet.Umbraco.CultureFallback.csproj
-      TEST_PROJECT: tests/AurorisNet.Umbraco.CultureFallback.Tests
       # Makes the build deterministic and, with Directory.Build.props, turns its warnings into errors.
       ContinuousIntegrationBuild: 'true'
     steps:
@@ -73,14 +69,6 @@ jobs:
           scheme: umbraco
           dry-run: ${{ inputs.dry-run }}
 
-      # The tests boot a real Umbraco site with SQLite, on the newest supported release. The other releases are tested
-      # on a developer's machine, as the README's Developing section describes.
-      - name: Test
-        if: ${{ inputs.test }}
-        run: |
-          dotnet test --project "$env:TEST_PROJECT" -c Release
-          if ($LASTEXITCODE -ne 0) { throw 'The tests failed.' }
-
       # Build each version on its own, so each package's assembly carries that package's version.
       - name: Build and pack
         env:
@@ -91,6 +79,13 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Could not build $version." }
             dotnet pack "$env:PACKAGE_PROJECT" -c Release --no-build "-p:Version=$version" -o artifacts/packages
             if ($LASTEXITCODE -ne 0) { throw "Could not pack $version." }
+          }
+
+      - name: Install and test the release package
+        if: ${{ inputs.test }}
+        run: |
+          foreach ($package in Get-ChildItem artifacts/packages -Filter '*.nupkg') {
+            ./tests/Test-Package.ps1 $package.FullName
           }
 
       - name: Publish
