@@ -5,7 +5,7 @@
     <!-- Local builds use count 1; the release workflow supplies the published count. -->
     <Version>$(UmbracoMaximumVersion).1</Version>
     <Authors>Auroris</Authors>
-    <Description>Uses Umbraco language fallback settings for published routes, navigation and property values.</Description>
+    <Description>Uses Umbraco language fallback settings for published routes, navigation and property values, for Umbraco $(UmbracoMinimumVersion) and later. Tested through Umbraco $(UmbracoMaximumVersion).</Description>
     <PackageTags>umbraco;umbraco-marketplace;localization;languages;content</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>

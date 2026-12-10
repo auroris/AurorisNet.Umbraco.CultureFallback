@@ -1,6 +1,9 @@
 <Project>
   <PropertyGroup>
-    <!-- Every stable release verified by tests/Test-UmbracoReleases.ps1. -->
+    <!-- Every stable release verified by tests/Test-UmbracoReleases.ps1, oldest first. The package depends on
+         UmbracoMinimumVersion, the first, or any later release. UmbracoMaximumVersion is the last, the newest tested
+         release, which numbers the package; it is not an upper bound. The release scripts in auroris/AurorisNet.Build
+         read and write both by name. -->
     <UmbracoReleases>18.3.2</UmbracoReleases>
     <UmbracoMinimumVersion>18.3.2</UmbracoMinimumVersion>
     <UmbracoMaximumVersion>18.3.2</UmbracoMaximumVersion>
