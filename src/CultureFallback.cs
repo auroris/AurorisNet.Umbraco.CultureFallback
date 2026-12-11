@@ -119,13 +119,17 @@ public sealed class CultureFallback(LanguageFallbacks languages, IDocumentNaviga
     private readonly ConditionalWeakTable<HttpContext, SiblingSegments> requestSegments = new();
     private volatile SiblingSegments backgroundSegments = new();
 
-    internal void ResetBackgroundSegments() => backgroundSegments = new();
+    internal void ResetBackgroundSegments()
+    {
+        backgroundSegments = new();
+        requestSegments.Clear();
+    }
 
     /// <inheritdoc cref="LanguageFallbacks.Chain"/>
     public IReadOnlyList<string> Chain(string? culture = null) => languages.Chain(culture);
 
     /// <summary>The request's site address, for <see cref="Route"/>.</summary>
-    public Uri Current => http.HttpContext is { } context
+    public Uri Current => http.HttpContext is { Request.Scheme.Length: > 0, Request.Host.HasValue: true } context
         ? new Uri($"{context.Request.Scheme}://{context.Request.Host}{context.Request.PathBase}/") : new Uri("http://localhost/");
 
     /// <summary>The first culture of <paramref name="chain"/> the page is published in, or null.</summary>

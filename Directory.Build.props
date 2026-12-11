@@ -4,10 +4,10 @@
          UmbracoMinimumVersion, the first, or any later release. UmbracoMaximumVersion is the last, the newest tested
          release, which numbers the package; it is not an upper bound. The release scripts in auroris/AurorisNet.Build
          read and write both by name. -->
-    <UmbracoReleases>18.3.2</UmbracoReleases>
+    <UmbracoReleases>18.3.2;18.3.3;18.4.0</UmbracoReleases>
     <UmbracoMinimumVersion>18.3.2</UmbracoMinimumVersion>
-    <UmbracoMaximumVersion>18.3.2</UmbracoMaximumVersion>
-    <UmbracoVersion>18.3.2</UmbracoVersion>
+    <UmbracoMaximumVersion>18.4.0</UmbracoMaximumVersion>
+    <UmbracoVersion>18.4.0</UmbracoVersion>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
