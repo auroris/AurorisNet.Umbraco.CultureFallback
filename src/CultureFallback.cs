@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Options;
 using Umbraco.Cms.Core.Configuration.Models;
 using Umbraco.Cms.Core.Events;
@@ -8,6 +9,7 @@ using Umbraco.Cms.Core.PublishedCache;
 using Umbraco.Cms.Core.Routing;
 using Umbraco.Cms.Core.Services;
 using Umbraco.Cms.Core.Services.Navigation;
+using SiblingSegments = System.Collections.Concurrent.ConcurrentDictionary<(string Culture, System.Guid Parent), System.Collections.Generic.Dictionary<System.Guid, string>>;
 
 namespace AurorisNet.Umbraco.CultureFallback;
 
@@ -17,7 +19,8 @@ namespace AurorisNet.Umbraco.CultureFallback;
 /// </summary>
 public sealed class LanguageFallbacks(ILanguageService languages, IVariationContextAccessor variations)
 {
-    private volatile IReadOnlyDictionary<string, string[]>? chains;
+    private Task<IReadOnlyDictionary<string, string[]>>? chains;
+    private readonly Lock refreshLock = new();
 
     /// <summary>
     /// The culture followed by the languages it falls back to, in order, or empty when the culture is the default or
@@ -27,10 +30,26 @@ public sealed class LanguageFallbacks(ILanguageService languages, IVariationCont
     {
         culture ??= variations.VariationContext?.Culture;
         if (string.IsNullOrEmpty(culture)) return [];
-        var known = chains ??= Chains(languages.GetAllAsync().GetAwaiter().GetResult()
-            .Select(language => (language.IsoCode, language.IsDefault, language.FallbackIsoCode)));
-        return known.TryGetValue(culture, out var chain) ? chain : [];
+        var read = Volatile.Read(ref chains);
+        if (read is null)
+        {
+            lock (refreshLock) read = chains ??= ReadAsync();
+        }
+        try
+        {
+            var known = read.GetAwaiter().GetResult();
+            return known.TryGetValue(culture, out var chain) ? chain : [];
+        }
+        catch
+        {
+            Interlocked.CompareExchange(ref chains, null, read);
+            throw;
+        }
     }
+
+    private async Task<IReadOnlyDictionary<string, string[]>> ReadAsync()
+        => Chains((await languages.GetAllAsync().ConfigureAwait(false))
+            .Select(language => (language.IsoCode, language.IsDefault, language.FallbackIsoCode)));
 
     /// <summary>Whether <paramref name="culture"/>, or the request's culture, falls back to another language.</summary>
     public bool Applies(string? culture = null) => Chain(culture).Count > 0;
@@ -45,7 +64,10 @@ public sealed class LanguageFallbacks(ILanguageService languages, IVariationCont
     }
 
     /// <summary>Forgets the languages read so far; the next call reads them again.</summary>
-    internal void Reset() => chains = null;
+    internal void Reset()
+    {
+        lock (refreshLock) chains = null;
+    }
 
     /// <summary>
     /// For each culture other than the default whose language names a fallback, the culture followed by its fallback
@@ -76,6 +98,13 @@ public sealed class LanguageFallbacksRefresh(LanguageFallbacks fallbacks) : INot
     public void Handle(LanguageCacheRefresherNotification notification) => fallbacks.Reset();
 }
 
+internal sealed class BackgroundSegmentsRefresh(CultureFallback fallback) :
+    INotificationHandler<ContentCacheRefresherNotification>, INotificationHandler<LanguageCacheRefresherNotification>
+{
+    public void Handle(ContentCacheRefresherNotification notification) => fallback.ResetBackgroundSegments();
+    public void Handle(LanguageCacheRefresherNotification notification) => fallback.ResetBackgroundSegments();
+}
+
 /// <summary>
 /// Serves a missing translation from the language the culture's Umbraco language falls back to (see
 /// <see cref="LanguageFallbacks"/>). A page keeps its own URL segment and published content in that culture; a page
@@ -87,7 +116,10 @@ public sealed class CultureFallback(LanguageFallbacks languages, IDocumentNaviga
     IIdKeyMap ids, IHttpContextAccessor http, ISiteDomainMapper domainMapper, UriUtility uriUtility,
     IOptionsMonitor<RequestHandlerSettings> requestSettings)
 {
-    private static readonly object SiblingSegments = new();
+    private readonly ConditionalWeakTable<HttpContext, SiblingSegments> requestSegments = new();
+    private volatile SiblingSegments backgroundSegments = new();
+
+    internal void ResetBackgroundSegments() => backgroundSegments = new();
 
     /// <inheritdoc cref="LanguageFallbacks.Chain"/>
     public IReadOnlyList<string> Chain(string? culture = null) => languages.Chain(culture);
@@ -110,17 +142,15 @@ public sealed class CultureFallback(LanguageFallbacks languages, IDocumentNaviga
         if (status.IsPublished(key, chain[0])) return segments.GetUrlSegment(key, chain[0], false);
         if (!navigation.TryGetParentKey(key, out var parent) || parent is null)
             return ServedFrom(key, chain) is { } root ? segments.GetUrlSegment(key, root, false) : null;
-        var items = http.HttpContext?.Items;
-        var known = items?[SiblingSegments] as Dictionary<(string, Guid), Dictionary<Guid, string>>;
-        if (known is null && items is not null) items[SiblingSegments] = known = [];
-        var siblingsKey = (chain[0].ToLowerInvariant(), parent.Value);
-        if (known is not null && known.TryGetValue(siblingsKey, out var mapped)) return mapped.GetValueOrDefault(key);
-        if (!navigation.TryGetChildrenKeys(parent.Value, out var children)) return null;
-        mapped = AllocateSegments(children.Select(child => (Key: child, Culture: ServedFrom(child, chain)))
-            .Where(child => child.Culture is not null)
-            .Select(child => (child.Key, segments.GetUrlSegment(child.Key, child.Culture!, false),
-                string.Equals(child.Culture, chain[0], StringComparison.OrdinalIgnoreCase) ? null : child.Culture)));
-        if (known is not null) known[siblingsKey] = mapped;
+        var known = http.HttpContext is { } context ? requestSegments.GetOrCreateValue(context) : backgroundSegments;
+        var mapped = known.GetOrAdd((chain[0], parent.Value), group =>
+        {
+            if (!navigation.TryGetChildrenKeys(group.Parent, out var children)) return [];
+            return AllocateSegments(children.Select(child => (Key: child, Culture: ServedFrom(child, chain)))
+                .Where(child => child.Culture is not null)
+                .Select(child => (child.Key, segments.GetUrlSegment(child.Key, child.Culture!, false),
+                    string.Equals(child.Culture, chain[0], StringComparison.OrdinalIgnoreCase) ? null : child.Culture)));
+        });
         return mapped.GetValueOrDefault(key);
     }
 
@@ -190,7 +220,7 @@ public sealed class CultureFallback(LanguageFallbacks languages, IDocumentNaviga
             path.Reverse();
             var pieces = path.Select(node => Segment(node, chain[0])).ToArray();
             if (pieces.Any(string.IsNullOrWhiteSpace)) return null;
-            var route = string.Join("/", pieces.Select(piece => Uri.EscapeDataString(Uri.UnescapeDataString(piece!))));
+            var route = string.Join("/", pieces.Select(piece => Uri.EscapeDataString(piece!)));
             var url = domain.Uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
             if (route.Length > 0) url += "/" + route;
             return uriUtility.UriFromUmbraco(new Uri(url), requestSettings.CurrentValue);

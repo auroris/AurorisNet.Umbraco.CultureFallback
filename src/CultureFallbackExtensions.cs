@@ -23,6 +23,8 @@ public static class CultureFallbackExtensions
         builder.Services.AddSingleton<CultureFallback>();
         builder.WithCollectionBuilder<FallbackNameRegistration>();
         builder.AddNotificationHandler<LanguageCacheRefresherNotification, LanguageFallbacksRefresh>();
+        builder.AddNotificationHandler<LanguageCacheRefresherNotification, BackgroundSegmentsRefresh>();
+        builder.AddNotificationHandler<ContentCacheRefresherNotification, BackgroundSegmentsRefresh>();
         Decorate<global::Umbraco.Cms.Core.Models.PublishedContent.IPublishedValueFallback>(builder.Services, (native, services) =>
             new CultureValueFallback(native, services.GetRequiredService<LanguageFallbacks>()));
         Decorate<global::Umbraco.Cms.Core.Services.Navigation.IPublishedContentStatusFilteringService>(builder.Services, (native, services) =>
