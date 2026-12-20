@@ -18,7 +18,7 @@ Existing Razor menus can use `@child.Name`. On the French site, a translated pag
 
 ## Supported Umbraco releases
 
-- Umbraco 18: <!-- umbraco-releases 18 -->18.3.2<!-- /umbraco-releases --> (.NET 10)
+- Umbraco 18: <!-- umbraco-releases 18 -->18.3.2 to 18.4.0<!-- /umbraco-releases --> (.NET 10)
 
 The package also installs on later Umbraco releases, which have not been tested with it.
 
