@@ -7,6 +7,8 @@
          own Umbraco release. -->
     <PackageVersion Include="Umbraco.Cms.Infrastructure" Version="$(UmbracoMinimumVersion)" />
     <PackageVersion Include="Umbraco.Cms" Version="[$(UmbracoVersion)]" />
+    <!-- Brings the InMemoryAuto models mode, which one of the test sites runs. -->
+    <PackageVersion Include="Umbraco.Cms.DevelopmentMode.Backoffice" Version="[$(UmbracoVersion)]" />
     <PackageVersion Include="xunit.v3" Version="4.0.3" />
   </ItemGroup>
 </Project>

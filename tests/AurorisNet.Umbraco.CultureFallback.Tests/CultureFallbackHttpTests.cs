@@ -25,14 +25,15 @@ public sealed class CultureFallbackHttpTests
     private const string French = "fr.fallback.test";
     private const string FrenchAlias = "fr2.fallback.test";
 
+    // The page type either has the model class below, or none and Umbraco builds one while the site runs (InMemoryAuto).
     [Theory]
-    [InlineData("", true, "fallbackPage")]
-    [InlineData("/portal", true, "plainPage")]
-    [InlineData("/portal", false, "fallbackPage")]
+    [InlineData("", true, "fallbackPage", "Nothing")]
+    [InlineData("/portal", true, "plainPage", "InMemoryAuto")]
+    [InlineData("/portal", false, "fallbackPage", "Nothing")]
     public async Task A_French_URL_serves_the_French_page_or_the_English_one_where_the_translation_is_missing(
-        string prefix, bool addTrailingSlash, string pageAlias)
+        string prefix, bool addTrailingSlash, string pageAlias, string modelsMode)
     {
-        await using var host = await TestSite.StartAsync(prefix, addTrailingSlash, TestContext.Current.CancellationToken);
+        await using var host = await TestSite.StartAsync(prefix, addTrailingSlash, modelsMode, TestContext.Current.CancellationToken);
         using var scope = host.CreateScope();
         var services = scope.ServiceProvider;
         var types = services.GetRequiredService<IContentTypeService>();
@@ -146,6 +147,9 @@ public sealed class CultureFallbackHttpTests
         var pages = filter.FilterAvailable([orders.Key, guide.Key], "fr").ToArray();
         Assert.Equal([orders.Key, guide.Key], pages.Select(page => page.Key));
         if (pageAlias == "fallbackPage") Assert.All(pages, page => Assert.IsType<FallbackTestPage>(page));
+        var rebuilds = modelsMode == "InMemoryAuto";
+        Assert.Equal(rebuilds, services.GetRequiredService<IPublishedModelFactory>() is IAutoPublishedModelFactory);
+        if (rebuilds) Assert.All(pages, page => Assert.IsAssignableFrom<PublishedContentModel>(page));
         var variations = services.GetRequiredService<IVariationContextAccessor>();
         var original = variations.VariationContext;
         try
