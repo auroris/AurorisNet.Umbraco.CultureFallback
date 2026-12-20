@@ -116,13 +116,20 @@ public sealed class CultureFallback(LanguageFallbacks languages, IDocumentNaviga
     IIdKeyMap ids, IHttpContextAccessor http, ISiteDomainMapper domainMapper, UriUtility uriUtility,
     IOptionsMonitor<RequestHandlerSettings> requestSettings)
 {
-    private readonly ConditionalWeakTable<HttpContext, SiblingSegments> requestSegments = new();
+    // The sibling segments allocated so far, kept for each HttpContext object and, outside a request, for the
+    // application. An entry does not end with its request: the server can reuse a context object for later requests on
+    // the same connection, so the segments stay until ResetBackgroundSegments clears them.
+    private readonly ConditionalWeakTable<HttpContext, SiblingSegments> contextSegments = new();
     private volatile SiblingSegments backgroundSegments = new();
 
+    /// <summary>
+    /// Forgets every allocated sibling segment, those kept for a context object too. Runs after content or a language
+    /// changes on any server, which is the only thing that ends them.
+    /// </summary>
     internal void ResetBackgroundSegments()
     {
         backgroundSegments = new();
-        requestSegments.Clear();
+        contextSegments.Clear();
     }
 
     /// <inheritdoc cref="LanguageFallbacks.Chain"/>
@@ -146,7 +153,7 @@ public sealed class CultureFallback(LanguageFallbacks languages, IDocumentNaviga
         if (status.IsPublished(key, chain[0])) return segments.GetUrlSegment(key, chain[0], false);
         if (!navigation.TryGetParentKey(key, out var parent) || parent is null)
             return ServedFrom(key, chain) is { } root ? segments.GetUrlSegment(key, root, false) : null;
-        var known = http.HttpContext is { } context ? requestSegments.GetOrCreateValue(context) : backgroundSegments;
+        var known = http.HttpContext is { } context ? contextSegments.GetOrCreateValue(context) : backgroundSegments;
         var mapped = known.GetOrAdd((chain[0], parent.Value), group =>
         {
             if (!navigation.TryGetChildrenKeys(group.Parent, out var children)) return [];
