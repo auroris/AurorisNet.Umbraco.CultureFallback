@@ -9,6 +9,7 @@ using Umbraco.Cms.Core.Routing;
 using Umbraco.Cms.Core.Services;
 using Umbraco.Cms.Core.Services.Navigation;
 using Umbraco.Cms.Core.Web;
+using Umbraco.Extensions;
 
 namespace AurorisNet.Umbraco.CultureFallback.Tests;
 
@@ -83,7 +84,7 @@ public sealed class CultureFallbackHttpTests
         var orders = Create(site.Id, "Orders", "Commandes", "Orders in English", "Commandes traduites");
         var guide = Create(site.Id, "Guide", null, "English guide");
         Create(guide.Id, "Chapter", null, "English chapter");
-        Create(site.Id, "Commandes", null, "English page named commandes");
+        var englishCommandes = Create(site.Id, "Commandes", null, "English page named commandes");
         Create(site.Id, "Draft", "Brouillon", "Draft page", publish: false);
         var otherSite = Create(Constants.System.Root, "Other site", null, "Other home");
         var otherDomains = await services.GetRequiredService<IDomainService>().UpdateDomainsAsync(otherSite.Key, new DomainsUpdateModel
@@ -163,6 +164,45 @@ public sealed class CultureFallbackHttpTests
         {
             variations.VariationContext = original;
         }
+
+        // A read in a culture with a fallback language takes the fallback's value, unless the read names its own policy.
+        Assert.Equal("English guide", pages[1].Value<string>("title", culture: "fr"));
+        Assert.Equal("English guide", pages[1].Value<string>("title", culture: "fr-CA"));
+        Assert.Equal("Commandes traduites", pages[0].Value<string>("title", culture: "fr-CA"));
+        Assert.Equal("none", pages[1].Value<string>("title", culture: "fr", fallback: Fallback.ToDefaultValue, defaultValue: "none"));
+
+        // A language switcher on the English site links to the French site, and one on the French site stays relative.
+        Assert.Matches($@"^http://fr2?\.fallback\.test{prefix}/guide{slash}$", publishedUrls.GetUrl(guide.Key, UrlMode.Auto, "fr", englishAddress));
+        Assert.Equal($"{prefix}/guide{slash}", publishedUrls.GetUrl(guide.Key, UrlMode.Auto, "fr", new Uri("http://" + French)));
+
+        // The guide gets a French translation named after the suffixed URL of the English-only page. The translation owns
+        // that URL from the next request on, also on the connection that asked before, and the English-only page moves.
+        Assert.Equal("commandes-en", fallback.Segment(englishCommandes.Key, "fr"));
+#pragma warning disable CS0618
+        var translatedGuide = contents.GetById(guide.Key)!;
+        translatedGuide.SetCultureName("Commandes EN", "fr");
+        translatedGuide.SetValue("title", "Guide traduit", "fr");
+        Assert.True(contents.Save(translatedGuide).Success);
+        Assert.True(contents.Publish(translatedGuide, ["fr"]).Success);
+#pragma warning restore CS0618
+        Assert.Equal("commandes-en", urls.GetUrlSegment(guide.Key, "fr", false));
+        Assert.Equal("commandes-en-2", fallback.Segment(englishCommandes.Key, "fr"));
+        Assert.Equal($"{prefix}/commandes-en-2{slash}", publishedUrls.GetUrl(englishCommandes.Key, UrlMode.Relative, "fr", englishAddress));
+        Assert.Contains("Guide traduit", await Page(french, prefix + "/commandes-en/"));
+        Assert.Contains("English page named commandes", await Page(french, prefix + "/commandes-en-2/"));
+        Assert.Contains("English chapter", await Page(french, prefix + "/commandes-en/chapter/"));
+        Assert.Equal(HttpStatusCode.NotFound, (await french.GetAsync(prefix + "/guide/", TestContext.Current.CancellationToken)).StatusCode);
+        var changedHome = await Page(french, prefix + "/");
+        Assert.Contains($"<a href=\"{prefix}/commandes-en{slash}\">Commandes EN</a>", changedHome);
+        Assert.Contains($"<a href=\"{prefix}/commandes-en-2{slash}\">Commandes</a>", changedHome);
+
+        // French loses its fallback language: the next request serves French pages only, and Canadian French stops there.
+        frenchLanguage.FallbackIsoCode = null;
+        Assert.True((await languages.UpdateAsync(frenchLanguage, Constants.Security.SuperUserKey)).Success);
+        Assert.Empty(fallback.Chain("fr"));
+        Assert.Equal(["fr-CA", "fr"], fallback.Chain("fr-CA").ToArray());
+        Assert.Contains("Commandes traduites", await Page(french, prefix + "/commandes/"));
+        Assert.Equal(HttpStatusCode.NotFound, (await french.GetAsync(prefix + "/commandes-en-2/", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     private static HttpClient Client(Uri address, string host)
