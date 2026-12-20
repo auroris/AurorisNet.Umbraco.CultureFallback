@@ -36,6 +36,10 @@ internal sealed class TestSite(WebApplication application, string root) : IAsync
             ["ConnectionStrings:umbracoDbDSN_ProviderName"] = "Microsoft.Data.Sqlite",
             ["Umbraco:CMS:InstallDefaultData:Languages:InstallData"] = "Values",
             ["Umbraco:CMS:InstallDefaultData:Languages:Values:0"] = "en",
+            // Umbraco's background jobs write to the database while a test runs, which can stall a site on SQLite.
+            ["Umbraco:CMS:DistributedJobs:Delay"] = "01:00:00",
+            ["Umbraco:CMS:Global:DatabaseServerMessenger:TimeBetweenSyncOperations"] = "01:00:00",
+            ["Umbraco:CMS:Global:DatabaseServerRegistrar:WaitTimeBetweenCalls"] = "01:00:00",
             ["Umbraco:CMS:Global:Id"] = Guid.NewGuid().ToString(),
             ["Umbraco:CMS:ModelsBuilder:ModelsMode"] = modelsMode,
             ["Umbraco:CMS:WebRouting:ApplicationUrlDetection"] = "FirstRequest",
@@ -68,7 +72,7 @@ internal sealed class TestSite(WebApplication application, string root) : IAsync
         catch
         {
             if (site is not null) await site.DisposeAsync();
-            else { await app.DisposeAsync(); Directory.Delete(root, true); }
+            else { await app.DisposeAsync(); await DeleteAsync(root); }
             throw;
         }
     }
@@ -80,6 +84,26 @@ internal sealed class TestSite(WebApplication application, string root) : IAsync
         await Serilog.Log.CloseAndFlushAsync();
         // Umbraco keeps published-content helper services statically between test hosts.
         typeof(FriendlyPublishedContentExtensions).GetMethod("Reset", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, null);
-        Directory.Delete(root, true);
+        await DeleteAsync(root);
+    }
+
+    /// <summary>
+    /// Deletes the site's folder. A file can stay locked for a moment after the host stops, on Windows above all, so a
+    /// refused delete is tried again a few times before it fails the test.
+    /// </summary>
+    private static async Task DeleteAsync(string folder)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                Directory.Delete(folder, true);
+                return;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException && attempt < 5)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(200 * attempt));
+            }
+        }
     }
 }
