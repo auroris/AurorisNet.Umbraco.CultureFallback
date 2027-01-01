@@ -1,8 +1,10 @@
 using System.Reflection;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Umbraco.Cms.Core;
 using Umbraco.Cms.Core.Services;
+using Umbraco.Cms.Core.Sync;
 using Umbraco.Extensions;
 
 namespace AurorisNet.Umbraco.CultureFallback.Tests;
@@ -39,7 +41,6 @@ internal sealed class TestSite(WebApplication application, string root) : IAsync
             // Umbraco's background jobs write to the database while a test runs, which can stall a site on SQLite.
             ["Umbraco:CMS:DistributedJobs:Delay"] = "01:00:00",
             ["Umbraco:CMS:Global:DatabaseServerMessenger:TimeBetweenSyncOperations"] = "01:00:00",
-            ["Umbraco:CMS:Global:DatabaseServerRegistrar:WaitTimeBetweenCalls"] = "01:00:00",
             ["Umbraco:CMS:Global:Id"] = Guid.NewGuid().ToString(),
             ["Umbraco:CMS:ModelsBuilder:ModelsMode"] = modelsMode,
             ["Umbraco:CMS:WebRouting:ApplicationUrlDetection"] = "FirstRequest",
@@ -52,6 +53,9 @@ internal sealed class TestSite(WebApplication application, string root) : IAsync
             ["Umbraco:CMS:Unattended:UnattendedUserPassword"] = Guid.NewGuid().ToString("N") + "aA!2",
         });
         builder.CreateUmbracoBuilder().AddBackOffice().AddWebsite().AddComposers().Build();
+        // A single server writes no server registration. Umbraco otherwise writes one 15 seconds after the start, whatever the
+        // settings say, and on SQLite a write between a test's read and its next write stops that test for ten minutes.
+        builder.Services.Replace(ServiceDescriptor.Singleton<IServerRoleAccessor, SingleServerRoleAccessor>());
         var app = builder.Build();
         var site = default(TestSite);
         try
