@@ -14,6 +14,27 @@ using SiblingSegments = System.Collections.Concurrent.ConcurrentDictionary<(stri
 namespace AurorisNet.Umbraco.CultureFallback;
 
 /// <summary>
+/// The language a page or a property value is shown in when a view asks for it in <paramref name="Requested"/>. Returned
+/// by <see cref="LanguageFallbacks.PageLanguage"/> and <see cref="LanguageFallbacks.ValueLanguage"/>.
+/// </summary>
+/// <param name="Requested">The culture asked for, or null when the request has none.</param>
+/// <param name="Culture">
+/// The culture the text comes from, or null when none of the requested culture's languages has it. It is
+/// <paramref name="Requested"/> for text that is the same in every language, because Umbraco does not record its language.
+/// </param>
+public readonly record struct ServedLanguage(string? Requested, string? Culture)
+{
+    /// <summary>Whether the text comes from a fallback language instead of the requested culture.</summary>
+    public bool IsFallback => Culture is not null && !string.Equals(Culture, Requested, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The value for an HTML <c>lang</c> attribute: the fallback language, or null when the text is in the requested
+    /// culture, which the page already declares. Razor leaves out an attribute whose value is null.
+    /// </summary>
+    public string? Lang => IsFallback ? Culture : null;
+}
+
+/// <summary>
 /// Which cultures fall back to other languages, read from Umbraco's language settings: every culture other than the
 /// default whose language names a fallback language. The languages are read on first use and again after a change.
 /// </summary>
@@ -61,6 +82,36 @@ public sealed class LanguageFallbacks(ILanguageService languages, IVariationCont
         if (name.Length > 0) return name;
         return Chain(culture).Skip(1).Select(language => content.Name(variations, language))
             .FirstOrDefault(candidate => candidate.Length > 0) ?? name;
+    }
+
+    /// <summary>
+    /// The language a page is served in when <paramref name="culture"/>, or the request's culture, is asked for: the first
+    /// language of the culture's fallback chain that the page has. <see cref="GetName"/> takes the page's name from the same
+    /// language. A published page has the languages it is published in. A draft, which a preview shows, has every language
+    /// it was given a name in. A page that does not vary by culture counts as being in the requested culture.
+    /// </summary>
+    public ServedLanguage PageLanguage(IPublishedContent content, string? culture = null)
+        => Served(culture, content.ContentType.VariesByCulture(), content.Cultures.ContainsKey);
+
+    /// <summary>
+    /// The language that <c>Value(alias)</c> reads a property in when <paramref name="culture"/>, or the request's culture,
+    /// is asked for: the first language of the culture's fallback chain that has a value. One empty property can fall back on
+    /// a page that is otherwise translated. A property that does not vary by culture counts as being in the requested
+    /// culture. A read that names its own fallback policy does not follow the chain, and this does not describe it.
+    /// </summary>
+    public ServedLanguage ValueLanguage(IPublishedElement content, string alias, string? culture = null)
+        // Umbraco reads the request's segment first and then the value outside any segment.
+        => content.GetProperty(alias) is { } property
+            ? Served(culture, property.PropertyType.VariesByCulture(), language => property.HasValue(language) || property.HasValue(language, ""))
+            : Served(culture, true, _ => false);
+
+    private ServedLanguage Served(string? culture, bool varies, Func<string, bool> has)
+    {
+        culture ??= variations.VariationContext?.Culture;
+        if (string.IsNullOrEmpty(culture)) return default;
+        if (!varies) return new(culture, culture);
+        var chain = Chain(culture);
+        return new(culture, chain.Count == 0 ? has(culture) ? culture : null : chain.FirstOrDefault(has));
     }
 
     /// <summary>Forgets the languages read so far; the next call reads them again.</summary>
