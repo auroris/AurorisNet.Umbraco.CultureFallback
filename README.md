@@ -22,4 +22,4 @@ Existing Razor menus can use `@child.Name`. On the French site, a translated pag
 
 The package also installs on later Umbraco releases, which have not been tested with it.
 
-See the [developer guide](https://github.com/auroris/AurorisNet.Umbraco.CultureFallback/blob/main/docs/developing.md) for local package testing and manual releases.
+See the [developer guide](https://github.com/auroris/AurorisNet.Umbraco.CultureFallback/blob/main/docs/developing.md) for local package testing and releases.
