@@ -1,0 +1,19 @@
+@inherits global::Umbraco.Cms.Web.Common.Views.UmbracoViewPage
+@using global::Umbraco.Extensions
+@inject AurorisNet.Umbraco.CultureFallback.LanguageFallbacks Fallbacks
+@inject global::Umbraco.Cms.Core.Services.Navigation.IDocumentNavigationQueryService Navigation
+@inject global::Umbraco.Cms.Core.Services.Navigation.IPublishedContentStatusFilteringService Published
+@{
+    var served = Fallbacks.PageLanguage(Model);
+    var title = Fallbacks.ValueLanguage(Model, "title");
+    var untranslated = served.IsFallback && served.Requested!.StartsWith("fr") && !served.Culture!.StartsWith("fr");
+}
+@if (untranslated)
+{
+    <p class="notice">Cette page n’est pas encore offerte en français.</p>
+}
+<article lang="@served.Lang"><h1 lang="@title.Lang">@Model.Value("title")</h1></article>
+@foreach (var child in Model.Children(Navigation, Published))
+{
+    <a lang="@Fallbacks.PageLanguage(child).Lang">@child.Name</a>
+}

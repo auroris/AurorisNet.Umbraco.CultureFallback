@@ -12,7 +12,7 @@
     <PackageReference Include="Umbraco.Cms.DevelopmentMode.Backoffice" />
     <ProjectReference Include="../../src/AurorisNet.Umbraco.CultureFallback.csproj" Condition="'$(CultureFallbackPackageVersion)' == ''" />
     <PackageReference Include="AurorisNet.Umbraco.CultureFallback" VersionOverride="[$(CultureFallbackPackageVersion)]" Condition="'$(CultureFallbackPackageVersion)' != ''" />
-    <Content Update="Views/FallbackTest.cshtml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Update="Views/*.cshtml" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

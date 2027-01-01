@@ -173,6 +173,20 @@ public sealed class CultureFallbackTests
         Assert.Empty(fallbacks.Chain("en"));
     }
 
+    [Theory]
+    [InlineData("fr", "fr", false, null)]
+    [InlineData("fr-CA", "FR-ca", false, null)]
+    [InlineData("fr-CA", "fr", true, "fr")]
+    [InlineData("fr", "en", true, "en")]
+    [InlineData("fr", null, false, null)]
+    [InlineData(null, null, false, null)]
+    public void Only_text_from_another_language_gets_a_lang_attribute(string? requested, string? culture, bool isFallback, string? lang)
+    {
+        var served = new ServedLanguage(requested, culture);
+        Assert.Equal(isFallback, served.IsFallback);
+        Assert.Equal(lang, served.Lang);
+    }
+
     [Fact]
     public void A_model_factory_that_rebuilds_its_models_is_still_one_after_decoration()
     {
