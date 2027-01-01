@@ -65,4 +65,4 @@ These calls only read. Addresses, menus and values stay as they are.
 
 The package also installs on later Umbraco releases, which have not been tested with it.
 
-See the [developer guide](https://github.com/auroris/AurorisNet.Umbraco.CultureFallback/blob/main/docs/developing.md) for local package testing and manual releases.
+See the [developer guide](https://github.com/auroris/AurorisNet.Umbraco.CultureFallback/blob/main/docs/developing.md) for local package testing and releases.

@@ -2,7 +2,10 @@ name: Release
 
 run-name: Release${{ inputs.dry-run && ' (dry run)' || '' }}
 
-# A maintainer starts this workflow manually. NuGet trusted publishing identifies this repository and release.yml.
+# Publishes the package to nuget.org and GitHub. Starts by hand, or from the Weekly release workflow when a new
+# Umbraco release has passed the tests. The shared steps come from auroris/AurorisNet.Build, whose docs/releasing.md
+# describes them. nuget.org trusts this file by its name, so keep it release.yml, and keep the repository's tag rule
+# that stops v* tags from being moved or deleted: the version step counts past every existing tag.
 on:
   workflow_dispatch:
     inputs:

@@ -1,13 +1,22 @@
 name: New Umbraco releases
 
-# Manually validate a candidate Umbraco patch before changing the supported release.
+# Looks each day for new releases of the Umbraco major versions the package supports, and runs the tests on those
+# releases only. A release that passes is added to UmbracoReleases on main, and the weekly release publishes a package
+# for it. A release that fails gets an issue. The jobs come from auroris/AurorisNet.Build, whose docs/releasing.md
+# describes them.
 on:
+  schedule:
+    - cron: '29 6 * * *'
   workflow_dispatch:
     inputs:
       releases:
-        description: Umbraco releases to test, separated by commas
+        description: Releases to test instead of the new ones, separated by commas, such as 18.3.2,17.8.2
         required: false
         default: ''
+      dry-run:
+        description: Show the results in the run only, without a commit or an issue
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -26,9 +35,9 @@ jobs:
     with:
       runs-on: windows-latest
       timeout-minutes: 180
-      # Exercise both root and virtual-path sites against each candidate version.
+      # The package's own script builds each release and runs its tests on sites at the web root and under a virtual path.
       test-script: |
         pwsh tests/Test-UmbracoReleases.ps1 -Releases $env:RELEASES -SummaryPath artifacts/quick.json
       summaries: artifacts/quick.json
       releases: ${{ inputs.releases || '' }}
-      dry-run: true
+      dry-run: ${{ inputs.dry-run || false }}
