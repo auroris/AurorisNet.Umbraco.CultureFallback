@@ -24,7 +24,7 @@ How many test processes run at once. Defaults to 4. Builds always run one at a t
 
 .PARAMETER SummaryPath
 The JSON summary to write: one object per release with Release, Result, Tests and Failures, where Failures lists each
-failed test. Defaults to results.json in ArtifactsPath. The New Umbraco releases workflow reads it.
+failed test. Defaults to results.json in ArtifactsPath.
 #>
 param(
     [string[]] $Releases,
