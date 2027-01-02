@@ -34,7 +34,6 @@ jobs:
       issues: write
     with:
       runs-on: windows-latest
-      timeout-minutes: 180
       # The package's own script builds each release and runs its tests on sites at the web root and under a virtual path.
       test-script: |
         pwsh tests/Test-UmbracoReleases.ps1 -Releases $env:RELEASES -SummaryPath artifacts/quick.json
