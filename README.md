@@ -1,3 +1,5 @@
+**This repo is archived, please see [AurorisNet.Umbraco.Utils](https://github.com/auroris/AurorisNet.Umbraco.Utils).**
+
 # URL Culture Fallback
 
 URL Culture Fallback serves missing translations through the fallback languages configured in Umbraco. It applies the same language chain to URLs, navigation and property values. A page must be published in a language in that chain.
