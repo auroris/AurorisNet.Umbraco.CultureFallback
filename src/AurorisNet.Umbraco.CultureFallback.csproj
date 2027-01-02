@@ -6,7 +6,7 @@
     <Version>$(UmbracoMaximumVersion).1</Version>
     <Authors>Auroris</Authors>
     <Description>Uses Umbraco language fallback settings for published routes, navigation and property values, for Umbraco $(UmbracoMinimumVersion) and later. Tested through Umbraco $(UmbracoMaximumVersion).</Description>
-    <PackageTags>umbraco;umbraco-marketplace;localization;languages;content</PackageTags>
+    <PackageTags>umbraco;localization;languages;content</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageProjectUrl>https://github.com/auroris/AurorisNet.Umbraco.CultureFallback</PackageProjectUrl>
